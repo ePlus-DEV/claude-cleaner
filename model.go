@@ -183,6 +183,7 @@ type model struct {
 	deleted        []string
 	failed         []string
 	width          int
+	height         int
 	deleteTotal        int
 	deleteProgress     int
 	deleteSelectedSnap map[int]bool
@@ -332,6 +333,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
+		m.height = msg.Height
 		return m, nil
 
 	case tea.KeyMsg:
@@ -1288,7 +1290,29 @@ func (m model) viewList() string {
 		rowW = 100
 	}
 
-	for i, s := range sessions {
+	// Window the list so long lists stay browsable inside the alt screen:
+	// render only rows that fit the terminal, keeping the cursor visible.
+	// Reserved = View() header (~11: 6 logo + subtitle + 8 info lines)
+	// + viewList prefix (~5: blank, column header, separator) + footer (1).
+	const listReservedRows = 17
+	maxVisible := m.height - listReservedRows
+	if maxVisible < 1 {
+		maxVisible = 1
+	}
+	start := 0
+	if len(sessions) > maxVisible {
+		start = m.cursor - maxVisible + 1
+		if start < 0 {
+			start = 0
+		}
+	}
+	end := start + maxVisible
+	if end > len(sessions) {
+		end = len(sessions)
+	}
+
+	for i := start; i < end; i++ {
+		s := sessions[i]
 		isCursor := m.cursor == i
 		isSelected := m.selected[s.Index]
 
@@ -1536,7 +1560,28 @@ func (m model) viewCategories() string {
 		rowW = 82
 	}
 
-	for i, cat := range m.categories {
+	// Window the category list the same way as the project list.
+	// Reserved = View() header (~11) + viewCategories prefix (4: blank,
+	// title, divider, blank) + footer (1).
+	const catReservedRows = 16
+	maxVisible := m.height - catReservedRows
+	if maxVisible < 1 {
+		maxVisible = 1
+	}
+	start := 0
+	if len(m.categories) > maxVisible {
+		start = m.categoryCursor - maxVisible + 1
+		if start < 0 {
+			start = 0
+		}
+	}
+	end := start + maxVisible
+	if end > len(m.categories) {
+		end = len(m.categories)
+	}
+
+	for i := start; i < end; i++ {
+		cat := m.categories[i]
 		isCursor := m.categoryCursor == i
 		isSelected := m.categorySelected[cat.Key]
 
