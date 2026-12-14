@@ -15,7 +15,7 @@ for (const target of targets) {
   const binary = path.posix.join("bin", target.dir, target.binary);
   if (!files.has(binary)) throw new Error(`Missing packed binary: ${binary}`);
 }
-for (const file of ["scripts/run.js", "scripts/targets.js"]) {
+for (const file of ["scripts/run.js", "scripts/targets.js", "bin/claude-cleaner"]) {
   if (!files.has(file)) throw new Error(`Missing launcher file: ${file}`);
 }
 console.log("Verified npm package contains required executables and no install hook.");

@@ -70,3 +70,7 @@ jobs:
           cd "$TMP/installed"
           npm install --ignore-scripts --offline --no-audit --no-fund "$TMP/claude-cleaner-$VERSION.tgz"
           npm exec --offline -- claude-cleaner --version
+          if [[ "$RUNNER_OS" != "Windows" ]]; then
+            LEGACY_VERSION="$(./node_modules/claude-cleaner/bin/claude-cleaner --version)"
+            test "$LEGACY_VERSION" = "$VERSION"
+          fi

@@ -518,7 +518,7 @@ func (m model) viewProjectDetail() string {
 			check = lipgloss.NewStyle().Foreground(clrGreen).Background(bg).Bold(true).Render("[✓]")
 		}
 		label := sessionLabel(session,idW)
-		id := lipgloss.NewStyle().Foreground(clrFg).Background(bg).Width(idW).Render(truncate(label, idW))
+		id := lipgloss.NewStyle().Foreground(clrFg).Background(bg).Width(idW).Render(label)
 		mod := lipgloss.NewStyle().Foreground(clrComment).Background(bg).Width(timeW).Render(session.Modified.Format("2006-01-02 15:04"))
 		msgs := lipgloss.NewStyle().Foreground(clrComment).Background(bg).Width(msgW).Render(fmt.Sprintf("%d", session.MessageCount))
 		tokens := "—"
@@ -527,7 +527,7 @@ func (m model) viewProjectDetail() string {
 		}
 		tokCell := lipgloss.NewStyle().Foreground(clrPurple).Background(bg).Width(tokW).Render(tokens)
 		size := lipgloss.NewStyle().Foreground(clrCyan).Background(bg).Render(formatSize(session.Size))
-		sb.WriteString(m.fitLine(rowStyle.Width(rowW).Render(cur+check+" "+id+"  "+mod+"  "+msgs+"  "+tokCell+"  "+size)) + "\n")
+		sb.WriteString(m.viewportRow(rowStyle, rowW, cur+check+" "+id+"  "+mod+"  "+msgs+"  "+tokCell+"  "+size) + "\n")
 	}
 
 	footer := "/ search title  v preview  ↑/↓/PgUp/PgDn navigate  space select  a all  n none  enter delete selected  l lock/unlock  esc back"

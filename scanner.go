@@ -176,22 +176,34 @@ func safeTerminalText(s string)string {
 	},ansi.Strip(s))
 }
 
+// stripReminderBlocks consumes each input span once. An unterminated reminder
+// discards its trailing content, preserving the previous cleanup semantics.
+func stripReminderBlocks(s string) string {
+	const open, close = "<system-reminder>", "</system-reminder>"
+	start := strings.Index(s, open)
+	if start < 0 {
+		return s
+	}
+	var out strings.Builder
+	for start >= 0 {
+		out.WriteString(s[:start])
+		s = s[start+len(open):]
+		end := strings.Index(s, close)
+		if end < 0 {
+			return out.String()
+		}
+		s = s[end+len(close):]
+		start = strings.Index(s, open)
+	}
+	out.WriteString(s)
+	return out.String()
+}
+
 // cleanTitle strips injected tags and collapses whitespace for a one-line label.
 func cleanTitle(s string) string {
 	s = safeTerminalText(s)
 	// Drop Claude's injected <system-reminder> ... </system-reminder> blocks.
-	for {
-		start := strings.Index(s, "<system-reminder>")
-		if start < 0 {
-			break
-		}
-		end := strings.Index(s[start:], "</system-reminder>")
-		if end < 0 {
-			s = s[:start]
-			break
-		}
-		s = s[:start] + s[start+end+len("</system-reminder>"):]
-	}
+	s = stripReminderBlocks(s)
 	// Auto-continuation prompts bury the real topic in an embedded summary.
 	if strings.HasPrefix(s, "This session is being continued") {
 		if i := strings.Index(s, "Summary:"); i >= 0 {
@@ -286,18 +298,7 @@ func readSessionPreview(path string, limit int) []previewMessage {
 // cleanPreviewText strips injected reminder blocks but keeps line breaks.
 func cleanPreviewText(s string) string {
 	s = strings.ReplaceAll(safeTerminalText(s), "\t", "    ")
-	for {
-		start := strings.Index(s, "<system-reminder>")
-		if start < 0 {
-			break
-		}
-		end := strings.Index(s[start:], "</system-reminder>")
-		if end < 0 {
-			s = s[:start]
-			break
-		}
-		s = s[:start] + s[start+end+len("</system-reminder>"):]
-	}
+	s = stripReminderBlocks(s)
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
 	return strings.TrimSpace(s)
