@@ -1,69 +1,189 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  release:
+    types:
+      - published
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to publish, for example v1.0.0"
-        required: true
+        description: "Optional published release tag to rerun. Leave blank to use the latest published release."
+        required: false
         type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: claude-cleaner-release
+  cancel-in-progress: false
+
 jobs:
-  goreleaser:
-    name: Build & release binaries
+  release:
+    name: Build assets & publish npm
     runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
 
     steps:
-      - uses: actions/checkout@v5
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANUAL_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+            SOURCE="release.published event"
+          elif [ -n "${MANUAL_TAG:-}" ]; then
+            TAG="$MANUAL_TAG"
+            SOURCE="manual tag input"
+          else
+            TAG="$(
+              gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100"                 --jq '[.[] | select(.draft == false and .published_at != null)][0].tag_name'
+            )"
+            SOURCE="latest published GitHub Release"
+          fi
+
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "Could not resolve a published GitHub Release tag."
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG"
+          echo "Resolved from: $SOURCE"
+
+      - name: Verify published GitHub Release exists
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+
+      - name: Checkout release tag
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ steps.meta.outputs.tag }}
 
-      - uses: actions/setup-go@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Verify release version
+        id: version
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          GO_VERSION="$(sed -n 's/^var version = "\(.*\)"$/\1/p' main.go)"
+
+          if [ "$TAG" != "v$PKG_VERSION" ]; then
+            echo "Release tag $TAG does not match package.json version v$PKG_VERSION"
+            exit 1
+          fi
+
+          if [ "$PKG_VERSION" != "$GO_VERSION" ]; then
+            echo "Version mismatch: package.json=$PKG_VERSION main.go=$GO_VERSION"
+            exit 1
+          fi
+
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
           go-version: "1.25"
           cache: true
 
-      - name: Run GoReleaser
+      - name: Build release assets
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: latest
-          args: release --clean
+          args: release --clean --skip=publish
+
+      - name: Upload assets to published GitHub Release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  npm:
-    name: Publish npm wrapper
-    needs: goreleaser
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Verify tag matches package version
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          TAG_NAME="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          test "$TAG_NAME" = "v$PKG_VERSION"
+          set -euo pipefail
+          gh release upload "$TAG" \
+            dist/*.tar.gz \
+            dist/*.zip \
+            dist/checksums.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
 
-      - name: Publish to npm
-        run: npm publish --access public
+      - name: Check npm version
+        id: npm
+        shell: bash
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          PACKAGE_NAME="$(node -p "require('./package.json').name")"
+          PUBLISHED_VERSION="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" version 2>/dev/null || true)"
+
+          if [ "$PUBLISHED_VERSION" = "$PACKAGE_VERSION" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$PACKAGE_NAME@$PACKAGE_VERSION already exists on npm; skipping publish."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish npm wrapper with Trusted Publishing
+        if: steps.npm.outputs.exists != 'true'
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          PACKAGE_NAME="$(node -p "require('./package.json').name")"
+
+          set +e
+          PUBLISH_OUTPUT="$(npm publish --access public 2>&1)"
+          PUBLISH_STATUS=$?
+          set -e
+
+          printf '%s\n' "$PUBLISH_OUTPUT"
+
+          if [ "$PUBLISH_STATUS" -ne 0 ]; then
+            if printf '%s\n' "$PUBLISH_OUTPUT" | grep -q 'Cannot publish over previously staged version'; then
+              echo "$PACKAGE_NAME@$PACKAGE_VERSION is already staged or still being processed by npm."
+              echo "Waiting for the registry to expose the version instead of publishing it again."
+            else
+              exit "$PUBLISH_STATUS"
+            fi
+          fi
+
+          for attempt in $(seq 1 30); do
+            PUBLISHED_VERSION="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" version 2>/dev/null || true)"
+
+            if [ "$PUBLISHED_VERSION" = "$PACKAGE_VERSION" ]; then
+              echo "$PACKAGE_NAME@$PACKAGE_VERSION is now available on npm."
+              exit 0
+            fi
+
+            echo "npm registry has not exposed $PACKAGE_NAME@$PACKAGE_VERSION yet (attempt $attempt/30)."
+            sleep 10
+          done
+
+          echo "$PACKAGE_NAME@$PACKAGE_VERSION is still not publicly visible after 5 minutes."
+          echo "If npm shows this version under Staged Packages, approve or reject that staged package on npmjs.com before rerunning."
+          exit 1

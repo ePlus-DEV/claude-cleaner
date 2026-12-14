@@ -146,15 +146,22 @@ npm version minor
 npm version major
 ```
 
-Then push with tags:
+Open a release PR containing the version bump and changelog update, then merge it into `main`.
 
-```bash
-git push --follow-tags
-```
+Publishing is intentionally manual at the GitHub Release boundary:
 
-GitHub Actions will:
-1. Build cross-platform Go binaries via GoReleaser → create GitHub Release
-2. Publish the npm wrapper (needs `NPM_TOKEN` secret)
+1. Create a GitHub Release for `v<version>` from the merged `main` commit.
+2. Click **Publish release**.
+3. The Release workflow starts from the `release.published` event.
+4. It verifies the tag matches both `package.json` and `main.go`.
+5. GoReleaser builds the cross-platform archives and checksums locally, then the workflow uploads them to that published GitHub Release.
+6. The npm wrapper is published only after the release assets are built successfully.
+
+Merging code or bumping `package.json` does not publish anything by itself.
+
+The workflow can also be rerun manually. Leave the tag input blank to automatically use the latest published GitHub Release, or provide an older published tag explicitly. Existing npm versions are detected and skipped. After a new publish, the workflow waits for npm registry propagation; if a rerun hits a version that is still staged/processing, it waits instead of attempting to overwrite the same version.
+
+npm publishing uses npm Trusted Publishing (OIDC) from the `release.yml` GitHub Actions workflow. No long-lived `NPM_TOKEN` secret is required.
 
 ## Submitting changes
 
