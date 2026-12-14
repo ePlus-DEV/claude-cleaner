@@ -219,7 +219,7 @@ type model struct {
 	categoryCursor   int
 	categoryMode     bool // true when done screen shows category cleanup result
 
-	// v1.3 project/session manager
+	// Project/session manager
 	protected       map[string]bool
 	detailProject   Session
 	projectSessions []ProjectSession

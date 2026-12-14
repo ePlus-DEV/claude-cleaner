@@ -6,12 +6,14 @@ on:
       - main
     paths:
       - "*.go"
+      - package.json
       - demo/*.tape
       - demo/seed.js
       - ".github/workflows/demo.yml"
   pull_request:
     paths:
       - "*.go"
+      - package.json
       - demo/*.tape
       - demo/seed.js
       - ".github/workflows/demo.yml"
@@ -64,6 +66,19 @@ jobs:
 
       - name: Build binary
         run: go build -o claude-cleaner .
+
+      - name: Verify demo version
+        id: demo-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(./claude-cleaner --version)"
+          EXPECTED="$(node -p "require('./package.json').version")"
+          if [[ "$VERSION" != "$EXPECTED" ]]; then
+            echo "Version mismatch: binary=$VERSION package.json=$EXPECTED"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Seed demo data
         run: node demo/seed.js /tmp/claude-demo
@@ -169,6 +184,7 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v8
         env:
+          DEMO_VERSION: ${{ steps.demo-version.outputs.version }}
           HELP_GIF: ${{ steps.publish-gifs.outputs.help }}
           FULL_GIF: ${{ steps.publish-gifs.outputs.full }}
           CANCEL_GIF: ${{ steps.publish-gifs.outputs.cancel }}
@@ -187,9 +203,9 @@ jobs:
               marker,
               '## Latest terminal demo GIFs',
               '',
-              'The newest generated terminal GIFs for this pull request are shown below:',
+              `Generated with Claude Cleaner v${process.env.DEMO_VERSION} from this pull request.`,
               '',
-              '### v1.3 Project & Session Manager',
+              '### Project & Session Manager',
               preview(process.env.SESSION_MANAGER_GIF, 'this demo'),
               '',
               '### Search, sort, filter, category',
