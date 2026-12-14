@@ -31,7 +31,7 @@ npm install --global claude-cleaner
 claude-cleaner
 ```
 
-> Starting with the release containing the fix for #21, the npm package bundles pre-built executables for Windows, macOS and Linux (x64/ARM64). It does not require npm lifecycle install scripts, a runtime binary download, or Go.
+> Starting with v1.4.0, the npm package bundles pre-built executables for Windows, macOS and Linux (x64/ARM64). It does not require npm lifecycle install scripts, a runtime binary download, or Go.
 >
 > If you are using the older v1.3.0 npm package and see `binary not found` or `install scripts blocked`, download the matching [GitHub Release](https://github.com/ePlus-DEV/claude-cleaner/releases/tag/v1.3.0) archive as a workaround. Do not disable npm's script security globally.
 
