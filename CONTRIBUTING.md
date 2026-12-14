@@ -7,7 +7,7 @@ Thank you for your interest in contributing!
 | Layer | Tool |
 | --- | --- |
 | CLI / TUI | Go 1.25+, [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Lip Gloss](https://github.com/charmbracelet/lipgloss) |
-| npm wrapper | Node.js 20+ (thin shim — downloads Go binary on install) |
+| npm wrapper | Node.js 20+ (launcher selects bundled native binary) |
 | Releases | [GoReleaser](https://goreleaser.com) + GitHub Actions |
 | Demo GIFs | [VHS](https://github.com/charmbracelet/vhs) |
 
@@ -99,8 +99,11 @@ model_test.go     — unit tests for all TUI states, key bindings, message handl
 updater_test.go   — unit tests for semver comparison, update message handling
 
 scripts/
-  install.js      — npm postinstall: downloads correct Go binary from GitHub Releases
-  run.js          — npm bin shim: finds and executes the downloaded binary
+  build-npm-binaries.js — builds and bundles native executables for supported targets
+  targets.js      — maps Node platform/architecture to Go build targets
+  run.js          — npm launcher: selects and executes the bundled binary
+  verify-npm-pack.js — validates packed binaries and absence of install hooks
+  legacy-launcher.sh — preserves the older Unix self-update path
   sync-version.js — syncs package.json version → main.go
 
 demo/
@@ -109,8 +112,8 @@ demo/
 
 .github/workflows/
   ci.yml          — Go tests (1.25 / 1.26 × Windows / macOS / Linux) on push / PR
-  release.yml     — GoReleaser (binaries) + npm publish (wrapper)
-  demo.yml        — regenerate demo GIFs on change
+  release.yml     — GoReleaser (archives) + bundled native npm package
+  demo.yml        — verify binary/package version and regenerate demo GIFs on change
   snyk.yml        — dependency vulnerability scan (push / PR + weekly)
 ```
 
@@ -130,6 +133,16 @@ All-selected optimisation:
   RunDelete detects len(selected)==len(sessions) → claude project purge --all -y
   → verify each folder → safeRemove remaining
 ```
+
+### Test the bundled npm package
+
+```bash
+npm run build:npm-binaries -- --current
+npm pack --dry-run --ignore-scripts --json | node scripts/verify-npm-pack.js --current
+node scripts/run.js --version
+```
+
+The release workflow builds all six targets using `npm run build:npm-binaries`. CI also installs a locally packed tarball with lifecycle scripts disabled.
 
 ## Releasing a new version
 
@@ -155,7 +168,7 @@ Publishing is intentionally manual at the GitHub Release boundary:
 3. The Release workflow starts from the `release.published` event.
 4. It verifies the tag matches both `package.json` and `main.go`.
 5. GoReleaser builds the cross-platform archives and checksums locally, then the workflow uploads them to that published GitHub Release.
-6. The npm wrapper is published only after the release assets are built successfully.
+6. The release workflow builds all six npm executables and verifies package contents before publishing. No postinstall downloads are needed.
 
 Merging code or bumping `package.json` does not publish anything by itself.
 

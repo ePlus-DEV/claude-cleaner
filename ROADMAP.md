@@ -8,8 +8,8 @@ Claude Cleaner evolves from a safe interactive session cleaner into a complete l
 v1.0          v1.1          v1.2          v1.3          v1.4          v1.5          v1.6          v2.0
   ●─────────────●─────────────●─────────────●─────────────◐─────────────○─────────────○─────────────○
   │             │             │             │             │             │             │             │
-Initial       UX &          Safety &      Project &      Automation    Storage       Policies      Extensible
-cleaner       workflow      reliability   sessions       & CLI         insights      & profiles    data manager
+Initial       UX &          Safety &      Project &      Session UX    Storage       Policies      Extensible
+cleaner       workflow      reliability   sessions       & npm         insights      & profiles    data manager
   ✅            ✅            ✅            ✅            🚧            🗓️            🗓️            🔭
 ```
 
@@ -21,7 +21,7 @@ cleaner       workflow      reliability   sessions       & CLI         insights 
 | **v1.1.x** | ✅ Released | UX & workflow | TUI workflow improvements and the foundation for the richer cleanup experience |
 | **v1.2.0** | ✅ Released | Safety & reliability | Delete vs Purge separation, recursive cleanup sizing, token fallback from JSONL, plugin-cache safety, faster scanning, cross-platform tests, automated releases |
 | **v1.3.0** | ✅ Released | Project & session manager | Project Detail, per-conversation inspection/deletion, Protected Projects, Forget Project, conversation counts, richer project statistics |
-| **v1.4.0** | 🚧 In progress | Automation & non-interactive CLI | Scriptable scan/clean workflows, JSON output, reusable filters and cleanup configuration |
+| **v1.4.0** | 🚧 Pending release | Session UX & npm reliability | Session titles, search and previews, responsive viewport, bundled native executables, regression fixes |
 | **v1.5.0** | 🗓️ Planned | Storage insights | Storage dashboard, cleanup history, largest projects/conversations, stale-session detection |
 | **v1.6.0** | 🗓️ Planned | Profiles & policy engine | Named profiles, retention rules, include/exclude policies, permanent protection, config import/export |
 | **v2.0.0** | 🔭 Exploring | Extensible Claude data manager | Backup/restore, storage migrations, health checks, extensible cleanup providers, stable command API |
@@ -74,9 +74,18 @@ Claude Cleaner moved beyond deleting entire project histories and became a proje
 
 ---
 
-## 🚧 v1.4.0 — Automation & non-interactive CLI
+## 🚧 v1.4.0 — Session UX & npm reliability
 
-**Current direction:** make Claude Cleaner useful outside the interactive TUI.
+Implemented on main; pending publication.
+
+- Session titles, search, and conversation preview.
+- Responsive project, category, and session lists.
+- Safer selection summaries and session deletion confirmation.
+- Bundled native executables for all supported platforms; no npm install hook required.
+
+## 🗓️ Future milestone — Automation & non-interactive CLI
+
+**Planned direction:** make Claude Cleaner useful outside the interactive TUI. The version is not yet assigned.
 
 - [ ] Non-interactive `scan`, `inspect`, `clean`, and `purge` commands.
 - [ ] Machine-readable JSON output.
