@@ -10,14 +10,14 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 func TestIntegratedViewport(t *testing.T) {
-	for _,dim:=range [][2]int{{140,40},{80,24},{60,15},{120,18}} {
+	for _,dim:=range [][2]int{{140,40},{100,30},{80,24},{60,15},{120,18}} {
 		m:=newModel(t.TempDir(),"","")
 		m.width,m.height=dim[0],dim[1]
 		m.dryRun=true
 		for i:=0;i<60;i++ {
 			m.sessions=append(m.sessions,mkSession(i))
 			m.categories=append(m.categories,Category{Key:itoa(i),Label:"Category "+itoa(i)})
-			m.projectSessions=append(m.projectSessions,ProjectSession{Index:i,ID:itoa(i),Title:"Session "+itoa(i)})
+			m.projectSessions=append(m.projectSessions,ProjectSession{Index:i,ID:itoa(i),Title:strings.Repeat("界",40)+" Session "+itoa(i),Size:1024,MessageCount:100})
 		}
 		for _,state:=range []appState{stateList,stateCategories,stateProjectDetail} {
 			m.state=state
@@ -54,4 +54,72 @@ func TestIntegratedTitlePreview(t *testing.T) {
 	m.detailSearching=true
 	next,cmd:=m.Update(tea.KeyMsg{Type:tea.KeyRunes,Runes:[]rune("q")})
 	if cmd!=nil || next.(model).detailQuery!="q" { t.Fatal("q did not reach detail search") }
+}
+
+func TestReviewSelectionFooter(t *testing.T) {
+	m := newModel(t.TempDir(), "", "")
+	m.width, m.height = 80, 24
+	m.sessions = []Session{
+		{Index: 0, Name: "hidden", HasData: true, Size: 1024, TotalTokens: 1000, HasTokenData: true},
+		{Index: 1, Name: "visible", HasData: true},
+	}
+	m.selected[0] = true
+	m.state = stateList
+	for _, query := range []string{"visible", "no matches"} {
+		m.searchQuery = query
+		view := m.View()
+		for _, want := range []string{"1 selected", "1.0 KB", formatTokens(1000)+" tok"} {
+			if !strings.Contains(view, want) {
+				t.Fatalf("query %q: missing %q in footer: %s", query, want, view)
+			}
+		}
+	}
+	m.state = stateCategories
+	for i := 0; i < 60; i++ {
+		m.categories = append(m.categories, Category{Key: itoa(i), Label: "Category "+itoa(i), Exists:true, Size:1024})
+	}
+	m.categorySelected["0"] = true
+	m.categoryCursor = 59
+	view := m.View()
+	if !strings.Contains(view, "1 selected") || !strings.Contains(view, "1.0 KB") || !strings.Contains(view, "/60]") {
+		t.Fatalf("category selection summary lost: %s", view)
+	}
+}
+
+func TestReviewPhysicalRow(t *testing.T) {
+	m := newModel(t.TempDir(), "", "")
+	m.width = 100
+	row := m.viewportRow(rowNormalStyle, 100, strings.Repeat("a", 95)+"  1.0 KB")
+	if strings.ContainsAny(row, "\r\n") || lipgloss.Width(row) > 100 {
+		t.Fatalf("wrapped viewport row: %q", row)
+	}
+	if got := m.fitLine("first\r\nsecond"); got != "first second" {
+		t.Fatalf("fitLine failed: %q", got)
+	}
+}
+
+func TestReviewReminderCleanup(t *testing.T) {
+	block := "<system-reminder>hidden</system-reminder>"
+	input := "topic "+strings.Repeat(block, 30000)+"\nend"
+	if got := cleanTitle(input); got != "topic end" {
+		t.Fatalf("unexpected title: %q", got)
+	}
+	if got := cleanPreviewText(input); got != "topic \nend" {
+		t.Fatalf("unexpected preview: %q", got)
+	}
+	if got := stripReminderBlocks("keep"+block+"text<system-reminder>unfinished"); got != "keeptext" {
+		t.Fatalf("unterminated block: %q", got)
+	}
+	if got := stripReminderBlocks("plain"); got != "plain" {
+		t.Fatalf("plain text changed: %q", got)
+	}
+}
+
+func BenchmarkReminderCleanup(b *testing.B) {
+	input := "topic "+strings.Repeat("<system-reminder>hidden</system-reminder>", 30000)+" tail"
+	b.ReportAllocs()
+	b.SetBytes(int64(len(input)))
+	for i := 0; i < b.N; i++ {
+		_ = stripReminderBlocks(input)
+	}
 }

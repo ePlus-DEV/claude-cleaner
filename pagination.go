@@ -3,11 +3,34 @@ package main
 import (
 	"strings"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/lipgloss"
 )
 
+// A physical viewport row must never contain a newline, even after styling.
+var rowLineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+
 func (m model) fitLine(line string) string {
-	if m.width > 0 { return ansi.Truncate(line,m.width,"") }
+	line = rowLineBreaks.Replace(line)
+	if m.width > 0 {
+		return ansi.Truncate(line, m.width, "")
+	}
 	return line
+}
+
+// Truncate before applying the width style, otherwise Lip Gloss may wrap it.
+func (m model) viewportRow(style lipgloss.Style, width int, content string) string {
+	if m.width > 0 {
+		width = min(width, m.width)
+	}
+	width = max(1, width)
+	content = ansi.Truncate(rowLineBreaks.Replace(content), width, "")
+	return m.fitLine(style.Width(width).Render(content))
+}
+
+// Selection information takes priority over optional controls and the range
+// on very narrow terminals; never hide an off-screen destructive selection.
+func (m model) viewportFooter(selection, rowRange, controls string) string {
+	return m.fitLine(selection + "  " + dimStyle.Render(rowRange+"  "+controls))
 }
 func (m model) fitLines(s string) string {
 	lines:=strings.Split(s,"\n")
@@ -48,6 +71,9 @@ func (m model) detailPageSize() int {
 	return max(1,m.bodyHeight()-reserved)
 }
 func sessionLabel(s ProjectSession,width int)string {
-	if s.Title=="" { return ansi.Truncate(s.ID,width,"") }
-	return ansi.Truncate(ansi.Truncate(s.ID,8,"")+"  "+s.Title,width,"…")
+	id := rowLineBreaks.Replace(s.ID)
+	if s.Title == "" {
+		return ansi.Truncate(id, width, "")
+	}
+	return ansi.Truncate(ansi.Truncate(id, 8, "")+"  "+rowLineBreaks.Replace(s.Title), width, "…")
 }

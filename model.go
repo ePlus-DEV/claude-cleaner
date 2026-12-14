@@ -1274,6 +1274,36 @@ func (m model) viewUpdatePrompt() string {
 	return sb.String()
 }
 
+func (m model) projectSelectionSummary() string {
+	// Selection summary with size + tokens
+	selected := 0
+	var selSize int64
+	var selTokens int64
+	var anySelTokens bool
+	for _, s := range m.sessions {
+		if m.selected[s.Index] {
+			selected++
+			selSize += s.Size
+			if s.HasTokenData {
+				selTokens += s.TotalTokens
+				anySelTokens = true
+			}
+		}
+	}
+
+	selInfo := countStyle.Render(fmt.Sprintf("%d", selected)) + " selected"
+	if selected > 0 {
+		if selSize > 0 {
+			selInfo += "  •  " + lipgloss.NewStyle().Foreground(clrCyan).Render(formatSize(selSize))
+		}
+		if anySelTokens {
+			selInfo += "  •  " + lipgloss.NewStyle().Foreground(clrPurple).Render(formatTokens(selTokens)+" tok")
+		}
+	}
+
+	return selInfo
+}
+
 func (m model) viewList() string {
 	sessions := m.filteredSessions()
 
@@ -1285,8 +1315,8 @@ func (m model) viewList() string {
 		if m.searchQuery != "" || m.filterMode != filterAll {
 			msg = "No sessions match current filter / search."
 		}
-		return "\n  " + dimStyle.Render(msg) + "\n" +
-			"\n  " + dimStyle.Render("esc clear filter  r rescan  q quit")
+		return "\n  " + m.fitLine(dimStyle.Render(msg)) + "\n" +
+			m.viewportFooter(m.projectSelectionSummary(), "[0/0]", "esc clear filter  r rescan  q quit")
 	}
 
 	const (
@@ -1418,44 +1448,20 @@ func (m model) viewList() string {
 		sz := lipgloss.NewStyle().Foreground(clrCyan).Background(bg).Render(szStr)
 
 		content := cur + check + " " + status + " " + name + "  " + sc + "  " + t + "  " + tok + "  " + sz
-		sb.WriteString(m.fitLine(rowStyle.Width(rowW).Render(content)) + "\n")
+		sb.WriteString(m.viewportRow(rowStyle, rowW, content) + "\n")
 	}
 
-	// Selection summary with size + tokens
-	selected := 0
-	var selSize int64
-	var selTokens int64
-	var anySelTokens bool
-	for _, s := range m.sessions {
-		if m.selected[s.Index] {
-			selected++
-			selSize += s.Size
-			if s.HasTokenData {
-				selTokens += s.TotalTokens
-				anySelTokens = true
-			}
-		}
-	}
-
-	selInfo := countStyle.Render(fmt.Sprintf("%d", selected)) + " selected"
-	if selected > 0 {
-		if selSize > 0 {
-			selInfo += "  •  " + lipgloss.NewStyle().Foreground(clrCyan).Render(formatSize(selSize))
-		}
-		if anySelTokens {
-			selInfo += "  •  " + lipgloss.NewStyle().Foreground(clrPurple).Render(formatTokens(selTokens)+" tok")
-		}
-	}
+	selInfo := m.projectSelectionSummary()
 
 	expiryLabel := "off"
 	if m.expiryDays > 0 {
 		expiryLabel = fmt.Sprintf("%dd", m.expiryDays)
 	}
 	footer := fmt.Sprintf(
-		"↑/↓/PgUp/PgDn navigate  enter open/delete  space select  a all  l lock  X forget  s sort  f filter  e expiry:%s  c categories  / search  ? help  q quit    %s",
-		expiryLabel, selInfo,
+		"↑/↓ PgUp/PgDn  enter open/delete  space select  a all  l lock  X forget  s sort  f filter  e expiry:%s  c categories  / search  ? help  q quit",
+		expiryLabel,
 	)
-	sb.WriteString(m.fitLine(dimStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(sessions))+footer)))
+	sb.WriteString(m.viewportFooter(selInfo, fmt.Sprintf("[%d-%d/%d]", start+1, end, len(sessions)), footer))
 
 	return sb.String()
 }
@@ -1662,7 +1668,7 @@ func (m model) viewCategories() string {
 		}
 
 		content := cur + check + " " + status + " " + label + "  " + info
-		sb.WriteString(m.fitLine(rowStyle.Width(rowW).Render(content)) + "\n")
+		sb.WriteString(m.viewportRow(rowStyle, rowW, content) + "\n")
 	}
 
 	// Total selected size
@@ -1679,8 +1685,8 @@ func (m model) viewCategories() string {
 		selInfo += "  •  " + lipgloss.NewStyle().Foreground(clrCyan).Render(formatSize(selSize))
 	}
 
-	footer := fmt.Sprintf("↑/↓ navigate  space select  a all  n unselect  enter clean selected  esc back to projects    %s", selInfo)
-	sb.WriteString(m.fitLine(dimStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(m.categories))+footer)))
+	footer := "↑/↓ navigate  space select  a all  n unselect  enter clean selected  esc back to projects"
+	sb.WriteString(m.viewportFooter(selInfo, fmt.Sprintf("[%d-%d/%d]", start+1, end, len(m.categories)), footer))
 	return sb.String()
 }
 

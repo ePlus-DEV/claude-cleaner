@@ -23,3 +23,8 @@ for (const target of targets) {
   if (result.status !== 0) throw new Error(`Build failed for ${target.dir}`);
   if (process.platform !== "win32") fs.chmodSync(binary, 0o755);
 }
+
+// Keep the old Unix executable path for in-place updates from v1.3.0.
+const legacyPath = path.join(root, "bin", "claude-cleaner");
+fs.copyFileSync(path.join(__dirname, "legacy-launcher.sh"), legacyPath);
+if (process.platform !== "win32") fs.chmodSync(legacyPath, 0o755);

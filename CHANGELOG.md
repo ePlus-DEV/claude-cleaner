@@ -16,6 +16,7 @@
 - Keep session IDs visible in scrollable deletion confirmations; fix search key handling.
 - Avoid permission failures in fork PR demo workflows and run CI on develop.
 - Add viewport, title, preview and npm installation regression checks.
+- Preserve off-screen selection totals, prevent physical row wrapping, remove reminder blocks in linear time and retain the legacy Unix npm restart path (PR #23 review follow-up).
 
 ## 1.3.0
 
