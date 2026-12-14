@@ -11,6 +11,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"io"
+	"unicode"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type Session struct {
@@ -31,6 +34,7 @@ type Session struct {
 type ProjectSession struct {
 	Index        int
 	ID           string
+	Title        string // first user prompt, cleaned up for display
 	Path         string
 	Modified     time.Time
 	Size         int64
@@ -116,6 +120,189 @@ func scanSessionFile(path string) (total int64, hasTokenData bool, messageCount 
 	return total, hasTokenData, messageCount
 }
 
+// readSessionTitle returns the first real user prompt of a conversation JSONL.
+// The latest custom title takes precedence over the first readable prompt.
+func readSessionTitle(path string) string {
+	f,err:=os.Open(path)
+	if err!=nil { return "" }
+	defer f.Close()
+	r:=bufio.NewReaderSize(f,64*1024)
+	var fallback,custom string
+	for {
+		line,err:=boundedJSONLLine(r)
+		var row struct {
+			Type string `json:"type"`
+			CustomTitle string `json:"customTitle"`
+			Message struct { Content json.RawMessage `json:"content"` } `json:"message"`
+		}
+		if json.Unmarshal(line,&row)==nil {
+			if row.Type=="custom-title" {
+				if title:=cleanTitle(row.CustomTitle);title!="" { custom=title }
+			} else if row.Type=="user" && fallback=="" {
+				var value string
+				if json.Unmarshal(row.Message.Content,&value)==nil { fallback=cleanTitle(value) } else {
+					var parts []struct { Type string `json:"type"`; Text string `json:"text"` }
+					if json.Unmarshal(row.Message.Content,&parts)==nil {
+						for _,part:=range parts {
+							if part.Type=="text" { if title:=cleanTitle(part.Text); title!="" { fallback=title;break } }
+						}
+					}
+				}
+			}
+		}
+		if err!=nil { break }
+	}
+	if custom!="" { return custom }
+	return fallback
+}
+
+func boundedJSONLLine(r *bufio.Reader)([]byte,error) {
+	const maxRecord=8*1024*1024
+	var line []byte
+	oversized:=false
+	for {
+		part,err:=r.ReadSlice('\n')
+		if !oversized {
+			if len(line)+len(part)>maxRecord { oversized=true;line=nil } else { line=append(line,part...) }
+		}
+		if err!=bufio.ErrBufferFull { return line,err }
+	}
+}
+func safeTerminalText(s string)string {
+	return strings.Map(func(r rune)rune{
+		if r=='\n'||r=='\r'||r=='\t' { return r }
+		if unicode.IsControl(r) { return -1 }
+		return r
+	},ansi.Strip(s))
+}
+
+// cleanTitle strips injected tags and collapses whitespace for a one-line label.
+func cleanTitle(s string) string {
+	s = safeTerminalText(s)
+	// Drop Claude's injected <system-reminder> ... </system-reminder> blocks.
+	for {
+		start := strings.Index(s, "<system-reminder>")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(s[start:], "</system-reminder>")
+		if end < 0 {
+			s = s[:start]
+			break
+		}
+		s = s[:start] + s[start+end+len("</system-reminder>"):]
+	}
+	// Auto-continuation prompts bury the real topic in an embedded summary.
+	if strings.HasPrefix(s, "This session is being continued") {
+		if i := strings.Index(s, "Summary:"); i >= 0 {
+			s = s[i+len("Summary:"):]
+			if j := strings.Index(s, "\n\n"); j >= 0 {
+				s = s[:j]
+			}
+			s = strings.NewReplacer("## ", "", "# ", "", "- ", "", "**", "").Replace(s)
+		}
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.TrimSpace(s)
+}
+
+// previewMessage is one human-readable turn of a conversation.
+type previewMessage struct {
+	Role string // "user" or "assistant"
+	Text string
+	Time string
+}
+
+// readSessionPreview reads the first messages of a conversation for inspection
+// before deletion. Tool calls/results are skipped; only prose is shown.
+func readSessionPreview(path string, limit int) []previewMessage {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	r := bufio.NewReaderSize(io.LimitReader(f,32*1024*1024),64*1024)
+	var out []previewMessage
+	if limit<=0 { return out }
+	for readErr := error(nil); readErr == nil; {
+		var line []byte
+		line, readErr = boundedJSONLLine(r)
+		if len(line) == 0 {
+			continue
+		}
+		var row struct {
+			Type      string          `json:"type"`
+			Timestamp string          `json:"timestamp"`
+			Message   json.RawMessage `json:"message"`
+		}
+		if json.Unmarshal(line, &row) != nil {
+			continue
+		}
+		if row.Type != "user" && row.Type != "assistant" {
+			continue
+		}
+		var msg struct {
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(row.Message, &msg) != nil {
+			continue
+		}
+		var text string
+		if json.Unmarshal(msg.Content, &text) != nil || text == "" {
+			var parts []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(msg.Content, &parts) == nil {
+				var sb strings.Builder
+				for _, p := range parts {
+					if p.Type == "text" {
+						sb.WriteString(p.Text)
+						sb.WriteString("\n")
+					}
+				}
+				text = sb.String()
+			}
+		}
+		text = cleanPreviewText(text)
+		if text == "" {
+			continue
+		}
+		runes:=[]rune(text)
+		if len(runes)>1200 { text=string(runes[:1200])+" …" }
+		t := ""
+		if len(row.Timestamp) >= 16 {
+			t = row.Timestamp[:16]
+		}
+		out = append(out, previewMessage{Role: row.Type, Text: text, Time: t})
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
+// cleanPreviewText strips injected reminder blocks but keeps line breaks.
+func cleanPreviewText(s string) string {
+	s = strings.ReplaceAll(safeTerminalText(s), "\t", "    ")
+	for {
+		start := strings.Index(s, "<system-reminder>")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(s[start:], "</system-reminder>")
+		if end < 0 {
+			s = s[:start]
+			break
+		}
+		s = s[:start] + s[start+end+len("</system-reminder>"):]
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	return strings.TrimSpace(s)
+}
+
 // scanProjectTokens sums token usage from all top-level .jsonl session files.
 func scanProjectTokens(dirPath string) (int64, bool) {
 	entries, err := os.ReadDir(dirPath)
@@ -158,6 +345,7 @@ func scanProjectSessions(dirPath string) ([]ProjectSession, error) {
 		tokens, hasTokens, messages := scanSessionFile(path)
 		sessions = append(sessions, ProjectSession{
 			ID:           strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())),
+			Title:        readSessionTitle(path),
 			Path:         path,
 			Modified:     info.ModTime(),
 			Size:         info.Size(),
@@ -490,7 +678,7 @@ func forgetProject(s Session, projectsDir, claudeJSONPath string) error {
 			if err := safeRemove(projectsDir, s.Path); err != nil {
 				return err
 			}
-	}
+		}
 	}
 
 	if s.ProjectPath == "" || claudeJSONPath == "" {
