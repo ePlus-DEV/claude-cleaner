@@ -5,7 +5,7 @@
 /claude-session-cleaner.exe
 /dist/
 
-# npm wrapper — downloaded binary (not committed)
+# npm package — generated platform binaries (not committed)
 /bin/
 
 # macOS

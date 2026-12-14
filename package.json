@@ -6,10 +6,11 @@
     "claude-cleaner": "scripts/run.js"
   },
   "scripts": {
-    "postinstall": "node scripts/install.js",
-    "version": "node scripts/sync-version.js && git add main.go"
+    "version": "node scripts/sync-version.js && git add main.go",
+    "build:npm-binaries": "node scripts/build-npm-binaries.js"
   },
   "files": [
+    "bin",
     "scripts",
     "README.md",
     "LICENSE"
