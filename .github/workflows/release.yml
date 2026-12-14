@@ -146,7 +146,15 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish npm wrapper with Trusted Publishing
+      - name: Bundle and verify all npm executables
+        if: steps.npm.outputs.exists != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build:npm-binaries
+          npm pack --dry-run --ignore-scripts --json | node scripts/verify-npm-pack.js
+
+      - name: Publish npm package with Trusted Publishing
         if: steps.npm.outputs.exists != 'true'
         shell: bash
         env:

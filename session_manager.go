@@ -74,6 +74,9 @@ func (m model) openProjectDetail(s Session) (tea.Model, tea.Cmd) {
 	m.detailCursor = 0
 	m.detailLoading = true
 	m.detailNotice = ""
+	m.detailQuery = ""
+	m.detailSearching = false
+
 
 	projectDir := s.Path
 	return m, tea.Batch(
@@ -115,28 +118,93 @@ func updateProjectStatsFromSessions(project Session, sessions []ProjectSession) 
 	return project
 }
 
+// jumpToDetailMatch moves the cursor to the next session whose title or ID
+// contains the incremental search query, wrapping around the list.
+func (m *model) jumpToDetailMatch() {
+	n := len(m.projectSessions)
+	if n == 0 {
+		return
+	}
+	q := strings.ToLower(m.detailQuery)
+	if q == "" {
+		return
+	}
+	for step := 1; step <= n; step++ {
+		i := (m.detailCursor + step - 1) % n
+		s := m.projectSessions[i]
+		if strings.Contains(strings.ToLower(s.Title+" "+s.ID), q) {
+			m.detailCursor = i
+
+			return
+		}
+	}
+}
+
 func (m model) handleProjectDetailKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	n := len(m.projectSessions)
 	locked := m.isProtected(m.detailProject)
 
+	if m.detailSearching {
+		switch msg.String() {
+		case "esc":
+			m.detailSearching = false
+			m.detailQuery = ""
+		case "enter":
+			m.detailSearching = false
+		case "backspace", "ctrl+h":
+			runes := []rune(m.detailQuery)
+			if len(runes) > 0 {
+				m.detailQuery = string(runes[:len(runes)-1])
+			}
+			m.jumpToDetailMatch()
+		default:
+			if len(msg.Runes) > 0 {
+				m.detailQuery += string(msg.Runes)
+				m.jumpToDetailMatch()
+			}
+		}
+		return m, nil
+	}
+
 	switch msg.String() {
+	case "/":
+		m.detailSearching = true
+		m.detailQuery = ""
+
 	case "up", "k":
 		if m.detailCursor > 0 {
 			m.detailCursor--
 		} else if n > 0 {
 			m.detailCursor = n - 1
 		}
+
 	case "down", "j":
 		if m.detailCursor < n-1 {
 			m.detailCursor++
 		} else if n > 0 {
 			m.detailCursor = 0
 		}
+
+	case "pgup":
+		m.detailCursor -= m.detailPageSize()
+		if m.detailCursor < 0 {
+			m.detailCursor = 0
+		}
+
+	case "pgdn":
+		m.detailCursor = max(0,min(n-1,m.detailCursor+m.detailPageSize()))
+
 	case "g":
 		m.detailCursor = 0
+
 	case "G":
 		if n > 0 {
 			m.detailCursor = n - 1
+		}
+
+	case "v":
+		if n > 0 && m.detailCursor < n {
+			return m.openSessionPreview(m.projectSessions[m.detailCursor])
 		}
 	case "l", "L":
 		m = m.toggleProtected(m.detailProject)
@@ -176,6 +244,7 @@ func (m model) handleProjectDetailKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		for _, selected := range m.detailSelected {
 			if selected {
 				m.state = stateSessionConfirm
+				m.confirmOffset = 0
 				m.confirmIdx = 0
 				return m, nil
 			}
@@ -190,7 +259,17 @@ func (m model) handleProjectDetailKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) handleSessionConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	count:=0
+	for _,session:=range m.projectSessions { if m.detailSelected[session.Index] { count++ } }
+	page:=max(1,m.bodyHeight()-4)
+	last:=max(0,count-page)
 	switch msg.String() {
+	case "up","k":m.confirmOffset=max(0,m.confirmOffset-1)
+	case "down","j":m.confirmOffset=min(last,m.confirmOffset+1)
+	case "pgup":m.confirmOffset=max(0,m.confirmOffset-page)
+	case "pgdn":m.confirmOffset=min(last,m.confirmOffset+page)
+	case "g":m.confirmOffset=0
+	case "G":m.confirmOffset=last
 	case "esc", "n":
 		m.state = stateProjectDetail
 		m.confirmIdx = 0
@@ -347,6 +426,13 @@ func (m model) viewProjectDetail() string {
 		sb.WriteString("  " + dimStyle.Render(m.detailProject.ProjectPath) + "\n")
 	}
 	sb.WriteString("  " + dimStyle.Render(strings.Repeat("─", 78)) + "\n")
+	if m.detailSearching || m.detailQuery != "" {
+		label := "search: " + m.detailQuery
+		if m.detailSearching {
+			label += "▌"
+		}
+		sb.WriteString("  " + lipgloss.NewStyle().Foreground(clrCyan).Render(label) + "\n")
+	}
 
 	if m.detailLoading {
 		sb.WriteString("\n  " + m.spinner.View() + " Scanning conversations…\n")
@@ -393,21 +479,26 @@ func (m model) viewProjectDetail() string {
 	}
 
 	const (
-		idW = 30
+		idW   = 46
 		timeW = 16
-		msgW = 9
-		tokW = 10
+		msgW  = 9
+		tokW  = 10
 	)
 	sb.WriteString(dimStyle.Render(fmt.Sprintf("        %-*s  %-*s  %-*s  %-*s  %s",
-		idW, "Session", timeW, "Modified", msgW, "Messages", tokW, "Tokens", "Size")) + "\n")
-	sb.WriteString(dimStyle.Render("  " + strings.Repeat("─", 88)) + "\n")
+		idW, "Session (title)", timeW, "Modified", msgW, "Messages", tokW, "Tokens", "Size")) + "\n")
+	sb.WriteString(dimStyle.Render("  "+strings.Repeat("─", 104)) + "\n")
 
 	rowW := m.width
 	if rowW < 100 {
 		rowW = 100
 	}
-	for i, session := range m.projectSessions {
-		isCursor := m.detailCursor == i
+	prefix,start,end := m.windowLayout(sb.String(),len(m.projectSessions),m.detailCursor)
+	sb.Reset()
+	sb.WriteString(prefix)
+	visible := m.projectSessions[start:end]
+
+	for i, session := range visible {
+		isCursor := m.detailCursor == start+i
 		isSelected := m.detailSelected[session.Index]
 		bg := clrBg
 		rowStyle := rowNormalStyle
@@ -426,7 +517,8 @@ func (m model) viewProjectDetail() string {
 		if isSelected {
 			check = lipgloss.NewStyle().Foreground(clrGreen).Background(bg).Bold(true).Render("[✓]")
 		}
-		id := lipgloss.NewStyle().Foreground(clrFg).Background(bg).Width(idW).Render(truncate(session.ID, idW))
+		label := sessionLabel(session,idW)
+		id := lipgloss.NewStyle().Foreground(clrFg).Background(bg).Width(idW).Render(truncate(label, idW))
 		mod := lipgloss.NewStyle().Foreground(clrComment).Background(bg).Width(timeW).Render(session.Modified.Format("2006-01-02 15:04"))
 		msgs := lipgloss.NewStyle().Foreground(clrComment).Background(bg).Width(msgW).Render(fmt.Sprintf("%d", session.MessageCount))
 		tokens := "—"
@@ -435,41 +527,34 @@ func (m model) viewProjectDetail() string {
 		}
 		tokCell := lipgloss.NewStyle().Foreground(clrPurple).Background(bg).Width(tokW).Render(tokens)
 		size := lipgloss.NewStyle().Foreground(clrCyan).Background(bg).Render(formatSize(session.Size))
-		sb.WriteString(rowStyle.Width(rowW).Render(cur+check+" "+id+"  "+mod+"  "+msgs+"  "+tokCell+"  "+size) + "\n")
+		sb.WriteString(m.fitLine(rowStyle.Width(rowW).Render(cur+check+" "+id+"  "+mod+"  "+msgs+"  "+tokCell+"  "+size)) + "\n")
 	}
 
-	footer := "↑/↓ navigate  space select  a all  n none  enter delete selected  l lock/unlock  esc back"
+	footer := "/ search title  v preview  ↑/↓/PgUp/PgDn navigate  space select  a all  n none  enter delete selected  l lock/unlock  esc back"
 	if m.isProtected(m.detailProject) {
-		footer = "↑/↓ navigate  l unlock project  esc back    destructive actions are disabled while locked"
+		footer = "v preview  ↑/↓/PgUp/PgDn navigate  l unlock project  esc back    destructive actions are disabled while locked"
 	}
-	sb.WriteString(helpStyle.Render(footer))
+	sb.WriteString(m.fitLine(dimStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(m.projectSessions))+footer)))
 	return sb.String()
 }
 
 func (m model) viewSessionConfirm() string {
-	var sb strings.Builder
-	sb.WriteString("\n  " + dangerStyle.Render("⚠  Delete selected conversation sessions?") + "\n\n")
-	for _, session := range m.projectSessions {
-		if !m.detailSelected[session.Index] {
-			continue
-		}
-		tokens := "—"
-		if session.HasTokenData {
-			tokens = formatTokens(session.TotalTokens) + " tok"
-		}
-		sb.WriteString(fmt.Sprintf("    %s  %-32s  %-12s  %s\n",
-			checkOnStyle.Render("✓"), truncate(session.ID, 32), tokens, formatSize(session.Size)))
+	var rows []string
+	for _,session:=range m.projectSessions {
+		if !m.detailSelected[session.Index] { continue }
+		tokens:="—"
+		if session.HasTokenData { tokens=formatTokens(session.TotalTokens)+" tok" }
+		rows=append(rows,m.fitLine(fmt.Sprintf("    %s  %-46s  %-12s  %s",checkOnStyle.Render("✓"),sessionLabel(session,46),tokens,formatSize(session.Size))))
 	}
-	sb.WriteString("\n  " + dimStyle.Render("Only selected JSONL conversation files will be deleted. Source code is NOT affected.") + "\n\n")
-	no := dimStyle.Render("[ N ]  No, cancel")
-	yes := dimStyle.Render("[ Y ]  Yes, delete")
-	if m.confirmIdx == 0 {
-		no = lipgloss.NewStyle().Foreground(clrFg).Bold(true).Render("[ N ]  No, cancel")
-	} else {
-		yes = lipgloss.NewStyle().Foreground(clrRed).Bold(true).Render("[ Y ]  Yes, delete")
-	}
-	sb.WriteString("  " + no + "      " + yes + "\n")
-	return sb.String()
+	page:=max(1,m.bodyHeight()-4)
+	start:=max(0,min(m.confirmOffset,max(0,len(rows)-page)))
+	end:=min(len(rows),start+page)
+	no,yes:="[N] No, cancel","[Y] Yes, delete"
+	if m.confirmIdx==0 { no=lipgloss.NewStyle().Bold(true).Foreground(clrFg).Render(no) } else { yes=dangerStyle.Render(yes) }
+	return m.fitLine(dangerStyle.Render(fmt.Sprintf("Delete %d selected conversation sessions?",len(rows))))+"\n"+
+		strings.Join(rows[start:end],"\n")+"\n"+
+		m.fitLine(fmt.Sprintf("[%d-%d/%d] ↑/↓ PgUp/PgDn to inspect",start+1,end,len(rows)))+"\n"+
+		m.fitLine("Only JSONL files; source code is not affected.")+"\n"+m.fitLine(no+"  "+yes)
 }
 
 func (m model) viewForgetConfirm() string {

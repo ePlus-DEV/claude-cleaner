@@ -31,7 +31,9 @@ npm install --global claude-cleaner
 claude-cleaner
 ```
 
-> The npm package is a thin wrapper. On install it automatically downloads the correct pre-built binary for your platform from GitHub Releases. No Go required.
+> Starting with v1.4.0, the npm package bundles pre-built executables for Windows, macOS and Linux (x64/ARM64). It does not require npm lifecycle install scripts, a runtime binary download, or Go.
+>
+> If you are using the older v1.3.0 npm package and see `binary not found` or `install scripts blocked`, download the matching [GitHub Release](https://github.com/ePlus-DEV/claude-cleaner/releases/tag/v1.3.0) archive as a workaround. Do not disable npm's script security globally.
 
 ### Download binary
 
@@ -76,12 +78,14 @@ claude-cleaner --version
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` or `j` / `k` | Navigate list |
+| `PgUp` / `PgDn` | Scroll one page in long lists |
 | `g` / `G` | Jump to top / bottom |
 | `space` | Toggle selection |
-| `a` | Select / deselect all visible items |
+| `a` | Select / deselect all matching items (including off-screen rows) |
 | `n` | Unselect all |
 | `o` | Select orphaned projects only |
 | `enter` | Open Project Detail when nothing is selected; otherwise delete selected project session-history directories |
+| `v` (in Project Detail) | Preview the selected conversation's messages before deleting |
 | `l` | Lock / unlock project (protected projects are skipped by destructive bulk actions) |
 | `X` | Forget project: remove Claude session data + project metadata, never source code |
 | `p` | Full purge selected projects through Claude CLI when available |
@@ -104,6 +108,9 @@ claude-cleaner --version
 - Status column `●` (session files on disk) / `○` (config only, no local data).
 - Windows path dedup — `d:/foo` and `D:/foo` treated as the same project; higher-token entry wins.
 - Project Detail screen with per-conversation JSONL session count, modified time, message count, token usage, and size.
+- Conversation titles shown in the detail list (custom title when available, otherwise the first user prompt), with incremental title search via `/`.
+- Conversation preview with `v`: inspect the first messages of a session before deciding to delete it.
+- Scrollable project and session lists with `PgUp`/`PgDn`, plus a visible position indicator.
 - Delete individual conversation sessions without removing the entire project history.
 - Protected Projects with `l`: locked projects are excluded from select-all, orphan selection, delete, purge, and forget operations.
 - Forget Project with `X`: removes Claude-owned session data and the matching `~/.claude.json` project entry while preserving the real source project.

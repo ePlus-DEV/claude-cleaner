@@ -1,15 +1,16 @@
 {
   "name": "claude-cleaner",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Safely inspect and delete selected Claude Code project session history from an interactive cross-platform TUI.",
   "bin": {
     "claude-cleaner": "scripts/run.js"
   },
   "scripts": {
-    "postinstall": "node scripts/install.js",
-    "version": "node scripts/sync-version.js && git add main.go"
+    "version": "node scripts/sync-version.js && git add main.go",
+    "build:npm-binaries": "node scripts/build-npm-binaries.js"
   },
   "files": [
+    "bin",
     "scripts",
     "README.md",
     "LICENSE"

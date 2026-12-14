@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - master
+      - develop
   pull_request:
 
 permissions:
@@ -48,3 +49,24 @@ jobs:
 
       - name: Smoke test
         run: go run . --version
+
+      - name: Set up Node.js for npm package smoke test
+        if: matrix.go == '1.25'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 26
+
+      - name: Verify npm package with install scripts disabled
+        if: matrix.go == '1.25'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build:npm-binaries -- --current
+          npm pack --dry-run --ignore-scripts --json | node scripts/verify-npm-pack.js --current
+          TMP="$(mktemp -d)"
+          VERSION="$(node -p "require('./package.json').version")"
+          npm pack --ignore-scripts --pack-destination "$TMP"
+          mkdir -p "$TMP/installed"
+          cd "$TMP/installed"
+          npm install --ignore-scripts --offline --no-audit --no-fund "$TMP/claude-cleaner-$VERSION.tgz"
+          npm exec --offline -- claude-cleaner --version

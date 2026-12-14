@@ -95,7 +95,7 @@ jobs:
 
       - name: Publish GIFs for inline PR preview
         id: publish-gifs
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           set_output() {
             local name="$1"
@@ -166,7 +166,7 @@ jobs:
           set_output session_manager "$session_manager_markdown"
 
       - name: Comment demo GIF preview on PR
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v8
         env:
           HELP_GIF: ${{ steps.publish-gifs.outputs.help }}

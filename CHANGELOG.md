@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 (pending release)
+
+### Added
+
+- Session titles, title search, and line-based conversation preview in Project Detail (PR #20, thanks @idlukakas).
+- Scrollable project and category lists (PR #22, thanks @TinoN).
+- Responsive shared viewport across projects, sessions and categories, including page navigation and visible cursor tracking.
+
+### Fixed
+
+- Bundle native executables for Windows, macOS and Linux (x64 and ARM64) in the npm package; remove the postinstall download requirement so npm can install with lifecycle scripts disabled (#21, thanks @LordFckHelmchen).
+- Keep viewport controls visible on smaller terminals; preserve Unicode and prefer the latest custom session title.
+- Load conversation previews asynchronously with bounded reads and scroll by line.
+- Keep session IDs visible in scrollable deletion confirmations; fix search key handling.
+- Avoid permission failures in fork PR demo workflows and run CI on develop.
+- Add viewport, title, preview and npm installation regression checks.
+
+## 1.3.0
 
 - Added Project Detail with per-conversation session listing, message count, token usage, size, and timestamps.
 - Added individual conversation deletion from Project Detail.
