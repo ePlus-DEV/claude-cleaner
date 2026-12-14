@@ -24,7 +24,7 @@ func TestIntegratedViewport(t *testing.T) {
 			m.cursor,m.categoryCursor,m.detailCursor=59,59,59
 			view:=m.View()
 			if lipgloss.Height(view)>m.height { t.Fatalf("%v state %v height %d",dim,state,lipgloss.Height(view)) }
-			if !strings.Contains(view,"▶") || !strings.Contains(view,"/60]") { t.Fatalf("cursor or range missing: %s",view) }
+			if !strings.Contains(view,"▶") || !strings.Contains(view,"/60]") { t.Fatalf("%v state %v: cursor or range missing: %s",dim,state,view) }
 			for _,line:=range strings.Split(view,"\n") { if lipgloss.Width(line)>m.width { t.Fatalf("line exceeds width: %s",line) } }
 		}
 	}

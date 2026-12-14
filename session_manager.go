@@ -534,7 +534,7 @@ func (m model) viewProjectDetail() string {
 	if m.isProtected(m.detailProject) {
 		footer = "v preview  ↑/↓/PgUp/PgDn navigate  l unlock project  esc back    destructive actions are disabled while locked"
 	}
-	sb.WriteString(m.fitLine(helpStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(m.projectSessions))+footer)))
+	sb.WriteString(m.fitLine(dimStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(m.projectSessions))+footer)))
 	return sb.String()
 }
 

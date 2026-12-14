@@ -1455,7 +1455,7 @@ func (m model) viewList() string {
 		"↑/↓/PgUp/PgDn navigate  enter open/delete  space select  a all  l lock  X forget  s sort  f filter  e expiry:%s  c categories  / search  ? help  q quit    %s",
 		expiryLabel, selInfo,
 	)
-	sb.WriteString(m.fitLine(helpStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(sessions))+footer)))
+	sb.WriteString(m.fitLine(dimStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(sessions))+footer)))
 
 	return sb.String()
 }
@@ -1680,7 +1680,7 @@ func (m model) viewCategories() string {
 	}
 
 	footer := fmt.Sprintf("↑/↓ navigate  space select  a all  n unselect  enter clean selected  esc back to projects    %s", selInfo)
-	sb.WriteString(m.fitLine(helpStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(m.categories))+footer)))
+	sb.WriteString(m.fitLine(dimStyle.Render(fmt.Sprintf("[%d-%d/%d]  ",start+1,end,len(m.categories))+footer)))
 	return sb.String()
 }
 
