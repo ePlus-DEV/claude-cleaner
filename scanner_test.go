@@ -522,6 +522,40 @@ func TestScanCategoriesTargetsOnlyPluginCache(t *testing.T) {
 	}
 }
 
+func TestScanCategoriesLocatesClaudeJSON(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		inside bool // CLAUDE_CONFIG_DIR layout keeps .claude.json inside the config dir
+	}{
+		{"default layout", false},
+		{"CLAUDE_CONFIG_DIR layout", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claudeDir := filepath.Join(t.TempDir(), ".claude")
+			if err := os.MkdirAll(claudeDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			wantDir := filepath.Dir(claudeDir)
+			if tc.inside {
+				wantDir = claudeDir
+			}
+			if err := os.WriteFile(filepath.Join(wantDir, ".claude.json"), []byte(`{"projects":{}}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+
+			want := map[string]string{
+				"json-orphans":   filepath.Join(wantDir, ".claude.json"),
+				"config-backups": wantDir,
+			}
+			for _, c := range scanCategories(claudeDir) {
+				if w, ok := want[c.Key]; ok && c.Path != w {
+					t.Errorf("%s path want %q, got %q", c.Key, w, c.Path)
+				}
+			}
+		})
+	}
+}
+
 func TestProjectStatsEmptyDir(t *testing.T) {
 	dir := t.TempDir()
 	size, mod := projectStats(dir)

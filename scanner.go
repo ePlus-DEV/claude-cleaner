@@ -816,6 +816,15 @@ func dirSizeCount(path string) (size int64, count int) {
 	return
 }
 
+// configHomeDir returns the directory holding .claude.json: claudeDir itself under
+// CLAUDE_CONFIG_DIR, otherwise its parent (~/.claude → ~).
+func configHomeDir(claudeDir string) string {
+	if _, err := os.Stat(filepath.Join(claudeDir, ".claude.json")); err == nil {
+		return claudeDir
+	}
+	return filepath.Dir(claudeDir)
+}
+
 // scanCategories returns cleanable categories inside claudeDir plus special entries.
 func scanCategories(claudeDir string) []Category {
 	var result []Category
@@ -834,8 +843,8 @@ func scanCategories(claudeDir string) []Category {
 		})
 	}
 
-	// Config backups: ~/.claude.json.backup* (sibling of claudeDir)
-	parentDir := filepath.Dir(claudeDir)
+	// Config backups: ~/.claude.json.backup* (next to .claude.json)
+	parentDir := configHomeDir(claudeDir)
 	backups, _ := filepath.Glob(filepath.Join(parentDir, ".claude.json.backup*"))
 	var backupSize int64
 	for _, b := range backups {
@@ -910,13 +919,11 @@ func countOrphanEntries(claudeJSONPath string) (count int, exists bool) {
 func cleanCategory(cat Category, claudeDir string) error {
 	switch cat.Key {
 	case "json-orphans":
-		parentDir := filepath.Dir(claudeDir)
-		return cleanOrphanEntries(filepath.Join(parentDir, ".claude.json"))
+		return cleanOrphanEntries(filepath.Join(configHomeDir(claudeDir), ".claude.json"))
 	case "history-trim":
 		return trimHistory(cat.Path, 500)
 	case "config-backups":
-		parentDir := filepath.Dir(claudeDir)
-		backups, _ := filepath.Glob(filepath.Join(parentDir, ".claude.json.backup*"))
+		backups, _ := filepath.Glob(filepath.Join(configHomeDir(claudeDir), ".claude.json.backup*"))
 		for _, b := range backups {
 			if err := os.Remove(b); err != nil && !os.IsNotExist(err) {
 				return err

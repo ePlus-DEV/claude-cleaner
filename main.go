@@ -118,8 +118,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// ~/.claude.json is one level above claudeDir (~/.claude → ~)
-	claudeJSONPath := filepath.Join(filepath.Dir(claudeDir), ".claude.json")
+	claudeJSONPath := filepath.Join(configHomeDir(claudeDir), ".claude.json")
 
 	prefs := loadPrefs(claudeDir)
 
